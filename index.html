@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>양몰이 강아지</title>
+<meta name="description" content="강아지를 움직여 흩어진 양들을 울타리 안으로 몰아넣는 브라우저 미니게임">
+<meta property="og:type" content="website">
+<meta property="og:title" content="🐕 양몰이 강아지">
+<meta property="og:description" content="흩어진 양들을 울타리 안으로 몰아넣어요! 휴대폰·PC에서 바로 플레이">
+<meta name="theme-color" content="#5a9a45">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%95%3C/text%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; overflow: hidden; background: #5a9a45;
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    color: #2b2b2b; -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* 상단 정보 표시줄 */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 2;
+    display: none; gap: 8px; justify-content: center; align-items: center;
+    padding: calc(8px + env(safe-area-inset-top)) 10px 8px; pointer-events: none;
+  }
+  .pill {
+    background: rgba(255,255,255,.9); border-radius: 999px; padding: 6px 14px;
+    font-weight: 800; font-size: 15px; box-shadow: 0 2px 6px rgba(0,0,0,.15); white-space: nowrap;
+  }
+  .pill.warn { color: #d43c2c; }
+  #pauseBtn { pointer-events: auto; border: none; cursor: pointer; font-family: inherit; touch-action: manipulation; }
+
+  /* 아이템 효과 표시 */
+  #fxBar {
+    position: fixed; top: calc(54px + env(safe-area-inset-top)); left: 10px; z-index: 2;
+    display: none; gap: 6px; flex-wrap: wrap; pointer-events: none;
+  }
+  #fxBar .pill { font-size: 13px; padding: 4px 10px; background: rgba(255,248,220,.92); }
+
+  /* 짖기 버튼 */
+  #barkBtn {
+    position: fixed; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 3; width: 70px; height: 70px; border-radius: 50%; border: 4px solid #fff;
+    background: #f08a2c; color: #fff; font-weight: 900; font-size: 18px; font-family: inherit;
+    box-shadow: 0 4px 10px rgba(0,0,0,.25); cursor: pointer; display: none; touch-action: manipulation;
+    overflow: hidden;
+  }
+  #barkBtn::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(rgba(0,0,0,.45) calc(var(--cd, 0) * 1turn), transparent 0);
+  }
+  #barkBtn span { position: relative; z-index: 1; }
+  #barkBtn small { display: block; font-size: 10px; font-weight: 700; opacity: .9; }
+
+  body.playing #hud, body.playing #fxBar { display: flex; }
+  body.playing #barkBtn { display: block; }
+
+  /* 안내 문구 */
+  #toast {
+    position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: rgba(25,40,25,.85); color: #fff; padding: 10px 16px; border-radius: 12px;
+    font-size: 14px; line-height: 1.6; text-align: center; width: max-content; max-width: min(92vw, 520px);
+    pointer-events: none; opacity: 0; transition: opacity .4s; z-index: 3;
+  }
+  #toast.show { opacity: 1; }
+
+  /* 시작·일시정지·결과 화면 */
+  .overlay {
+    position: fixed; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center;
+    background: rgba(20,45,20,.45); padding: 16px;
+  }
+  .overlay.show { display: flex; }
+  .card {
+    background: #fffdf3; border-radius: 22px; padding: 24px 22px; width: min(440px, 100%);
+    max-height: 100%; overflow-y: auto; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,.28);
+  }
+  h1 { font-size: 30px; margin-bottom: 4px; }
+  .sub { color: #6b6b5b; font-size: 14px; margin-bottom: 16px; }
+  .how {
+    text-align: left; background: #f2eed9; border-radius: 12px; padding: 12px 14px;
+    font-size: 14px; line-height: 1.75; margin-bottom: 12px;
+  }
+  .dex { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 13px; line-height: 1.5; }
+  .label { font-size: 13px; font-weight: 800; color: #7a775f; margin-bottom: 6px; text-align: left; }
+  .stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stageBtn {
+    border: none; border-radius: 14px; padding: 10px 4px 8px; background: #7fbf63; color: #fff;
+    font-weight: 900; font-size: 20px; cursor: pointer; box-shadow: 0 3px 0 #5a9444;
+    font-family: inherit; touch-action: manipulation;
+  }
+  .stageBtn small { display: block; font-size: 12px; font-weight: 700; margin-top: 2px; letter-spacing: 1px; }
+  .stageBtn:disabled { background: #cfccbf; box-shadow: 0 3px 0 #aeab9d; cursor: default; }
+  .btn {
+    border: none; border-radius: 14px; padding: 12px 18px; font-weight: 800; font-size: 16px;
+    cursor: pointer; background: #7fbf63; color: #fff; box-shadow: 0 3px 0 #5a9444; margin: 4px;
+    font-family: inherit; touch-action: manipulation;
+  }
+  .btn.gray { background: #b9b6a6; box-shadow: 0 3px 0 #94917f; }
+  .result-title { font-size: 28px; font-weight: 900; }
+  .stars { font-size: 42px; margin: 8px 0; letter-spacing: 6px; }
+  .stars .on { color: #f5b301; }
+  .stars .off { color: #d6d3c4; }
+  .score { font-size: 16px; margin: 4px 0 16px; color: #4b4b3b; line-height: 1.8; }
+  .score b { font-size: 20px; }
+
+  @media (max-width: 560px) {
+    .pill { font-size: 13px; padding: 5px 10px; }
+    #hud { gap: 5px; }
+    .nm { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="pill" id="hStage">1단계</div>
+  <div class="pill" id="hTime">⏱ 60</div>
+  <div class="pill" id="hSheep">🐑 0 / 5</div>
+  <button class="pill" id="pauseBtn" aria-label="일시정지">⏸</button>
+</div>
+<div id="fxBar"></div>
+<button id="barkBtn" aria-label="짖기"><span>멍!<small>짖기</small></span></button>
+
+<div id="toast"></div>
+
+<div class="overlay show" id="menu">
+  <div class="card">
+    <h1>🐕 양몰이 강아지</h1>
+    <p class="sub">흩어진 양들을 울타리 안으로 몰아넣어요!</p>
+    <div class="how">
+      🐕 마우스(휴대폰은 손가락)를 따라 강아지가 달려요<br>
+      🐑 양은 강아지를 피해 반대쪽으로 도망가요<br>
+      💨 너무 빨리 달려들면 양이 놀라서 흩어져요. 살살!<br>
+      🗣️ <b>짖기</b>: 클릭·스페이스바 (휴대폰은 두 번 탭 또는 멍! 버튼)<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;주변 양을 세게 밀어내요 (3초에 1번)<br>
+      🏠 제한 시간 안에 목표만큼 울타리에 넣으면 클리어
+    </div>
+    <div class="how">
+      <div class="label">양과 아이템</div>
+      <div class="dex">
+        <div>🐑 흰 양 · 100점</div>
+        <div>🖤 검은 양 · 200점<br><small>고집쟁이, 짖어야 움직여요</small></div>
+        <div>🍼 아기 양 · 150점<br><small>빠르고, 엄마 양을 따라가요</small></div>
+        <div></div>
+        <div>🦴 5초 동안 빨라짐</div>
+        <div>🌾 우리 안에 건초 미끼</div>
+        <div>📯 양들이 한데 뭉침</div>
+        <div>⏳ 남은 시간 +10초</div>
+      </div>
+    </div>
+    <div class="label">스테이지 선택</div>
+    <div class="stages" id="stageList"></div>
+  </div>
+</div>
+
+<div class="overlay" id="pause">
+  <div class="card">
+    <div class="result-title">⏸ 일시정지</div>
+    <p class="sub" style="margin-top:6px">잠깐 쉬어 가요</p>
+    <button class="btn" id="resumeBtn">계속하기</button>
+    <button class="btn gray" id="restartBtn">다시하기</button>
+    <button class="btn gray" id="toMenuBtn">메뉴로</button>
+  </div>
+</div>
+
+<div class="overlay" id="result">
+  <div class="card">
+    <div class="result-title" id="rTitle"></div>
+    <div class="stars" id="rStars"></div>
+    <div class="score" id="rScore"></div>
+    <div id="rButtons"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ───────── 스테이지 데이터 ─────────
+   좌표(u, v)는 가로 화면 기준 비율(0~1). 세로 화면에서는 자동으로 90° 돌려서 배치해요. */
+const STAGES = [
+  {
+    name: '연습 목장', time: 60, goal: 5, sheep: { white: 5 }, items: false, obstacles: [],
+    tip: '🐕 마우스(휴대폰은 손가락)를 따라 강아지가 달려요<br>💨 너무 빨리 달려들면 양이 흩어져요. 살살 몰아 주세요!'
+  },
+  {
+    name: '숲속 목장', time: 60, goal: 7, sheep: { white: 8 }, items: false,
+    obstacles: [
+      { t: 'tree', u: .40, v: .24, r: 28 }, { t: 'rock', u: .30, v: .74, r: 20 },
+      { t: 'tree', u: .48, v: .64, r: 26 }, { t: 'rock', u: .64, v: .30, r: 22 },
+      { t: 'tree', u: .66, v: .78, r: 28 }, { t: 'rock', u: .18, v: .45, r: 18 }
+    ],
+    tip: '🌳 나무와 바위가 길을 막아요. 막히면 옆으로 돌아서 몰아 보세요!'
+  },
+  {
+    name: '고집쟁이 목장', time: 70, goal: 8, sheep: { white: 8, black: 2 }, items: true,
+    obstacles: [
+      { t: 'tree', u: .35, v: .18, r: 26 }, { t: 'tree', u: .45, v: .82, r: 26 },
+      { t: 'rock', u: .60, v: .64, r: 20 }, { t: 'rock', u: .24, v: .60, r: 18 }
+    ],
+    tip: '🖤 검은 양은 고집이 세서 <b>짖어야</b> 움직여요 (200점)<br>✨ 이제 아이템이 나타나요: 🦴 속도 · 🌾 미끼 · 📯 모으기 · ⏳ +10초'
+  },
+  {
+    name: '아기 양 목장', time: 75, goal: 10, sheep: { white: 8, baby: 4 }, items: true,
+    obstacles: [
+      { t: 'tree', u: .40, v: .34, r: 26 }, { t: 'tree', u: .60, v: .74, r: 26 },
+      { t: 'rock', u: .52, v: .16, r: 20 }
+    ],
+    tip: '🍼 아기 양은 작고 빨라요. 엄마 양을 졸졸 따라다녀요 (150점)<br>엄마를 먼저 넣으면 아기도 입구로 따라와요!'
+  }
+];
+const TOTAL_PLANNED_STAGES = 6;
+
+/* 양 종류별 성격 */
+const KIND = {
+  white: { r: 14, size: 32, score: 100, flee: 1,   speed: 1,   panic: true,  tint: null },
+  black: { r: 15, size: 33, score: 200, flee: .22, speed: 1,   panic: false, tint: 'rgba(30,30,42,.78)' },
+  baby:  { r: 10, size: 22, score: 150, flee: 1.1, speed: 1.3, panic: true,  tint: null }
+};
+
+/* 아이템 */
+const ITEMS = {
+  bone:    { e: '🦴', pop: '속도 UP!', msg: '🦴 5초 동안 강아지가 빨라져요! (너무 빨리 달려들면 양이 흩어져요)' },
+  hay:     { e: '🌾', pop: '건초!',    msg: '🌾 우리 안에 건초를 놓았어요. 양들이 입구로 모여들어요!' },
+  whistle: { e: '📯', pop: '모여라!',  msg: '📯 삐익! 양들이 한데 뭉쳐요' },
+  time:    { e: '⏳', pop: '+10초',    msg: '⏳ 남은 시간 +10초!' }
+};
+const ITEM_TYPES = Object.keys(ITEMS);
+
+/* ───────── 밸런스 값 ───────── */
+const DOG_R = 16;
+const DOG_MAX = 330;        // 강아지 최고 속도
+const FLEE_R = 140;         // 양이 강아지를 의식하는 거리
+const FLEE_ACC = 520;       // 도망가는 힘
+const PANIC_R = 100;        // 이 거리 안에서
+const PANIC_SPEED = 245;    // 이 속도 이상으로 달려들면 양이 패닉
+const PANIC_SPREAD = .35;   // 옆 양에게 패닉이 번질 확률
+const PANIC_ACC = 650;
+const NEIGH = 90;           // 무리로 인식하는 거리
+const COH = 0.55, ALIGN = 1.2, SEP = 650;
+const BARK_R = 170, BARK_PUSH = 230, BARK_CD = 3;
+const BONE_TIME = 5, HAY_TIME = 6, WHISTLE_TIME = 2.5, HAY_R = 300;
+const HUD_H = 52;
+
+/* ───────── 기본 상태 ───────── */
+const cv = document.getElementById('game');
+const ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+
+let W = 1000, H = 625, portrait = false;
+let dpr = 1, cssW = 0, cssH = 0;
+const view = { s: 1, ox: 0, oy: 0 };
+
+let state = 'menu';          // menu | playing | paused | ending | result
+let stageIdx = 0, stage = STAGES[0];
+let sheep = [], obstacles = [], segs = [], fx = [], waves = [], items = [];
+let pen = null, entrance = null, entranceDir = null, haySpot = null;
+let dog = null;
+let penned = 0, sheepScore = 0, timeLeft = 0, endDelay = 0;
+let barkCd = 0, itemTimer = 0;
+const eff = { bone: 0, hay: 0, whistle: 0 };
+const pointer = { x: 0, y: 0, active: false };
+
+const SAVE_KEY = 'sheepdog-v1';
+let save = { stars: [], best: [] };
+try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || save; } catch (e) {}
+function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/* ───────── 스테이지 만들기 ───────── */
+function setupStage(idx, demo) {
+  stageIdx = idx; stage = STAGES[idx];
+  portrait = innerHeight > innerWidth * 1.05;
+  W = portrait ? 625 : 1000; H = portrait ? 1000 : 625;
+  const P = (u, v) => portrait ? { x: v * W, y: (1 - u) * H } : { x: u * W, y: v * H };
+
+  // 울타리: 가로 화면에선 오른쪽, 세로 화면에선 위쪽. 뒤쪽은 화면 끝에 붙여서 뒤로 숨어들 틈이 없게.
+  const TL = P(.785, .32), TR = P(1, .32), BR = P(1, .68), BL = P(.785, .68);
+  const GA = P(.785, .42), GB = P(.785, .58);
+  segs = [[TL, TR], [TR, BR], [BL, BR], [TL, GA], [GB, BL]]
+    .map(([a, b]) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+  const xs = [TL.x, TR.x, BR.x, BL.x], ys = [TL.y, TR.y, BR.y, BL.y];
+  pen = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  entrance = P(.785, .5);
+  entranceDir = portrait ? { x: 0, y: 1 } : { x: -1, y: 0 };   // 입구에서 바깥쪽 방향
+  haySpot = { x: entrance.x - entranceDir.x * 60, y: entrance.y - entranceDir.y * 60 };
+
+  obstacles = stage.obstacles.map(o => ({ ...P(o.u, o.v), r: o.r, t: o.t }));
+
+  const start = P(.04, .5);
+  dog = { x: start.x, y: start.y, vx: 0, vy: 0, r: DOG_R, face: 1, onField: !demo };
+
+  // 양 배치: 왼쪽(세로 화면은 아래쪽) 들판에 2~3무리로, 아기 양은 엄마 옆에
+  sheep = [];
+  const spec = stage.sheep;
+  const adultKinds = shuffle([
+    ...Array(spec.white || 0).fill('white'),
+    ...Array(spec.black || 0).fill('black')
+  ]);
+  const k = adultKinds.length >= 8 ? 3 : 2;
+  const centers = [];
+  for (let i = 0; i < k; i++) centers.push(P(.15 + Math.random() * .38, .18 + Math.random() * .64));
+  adultKinds.forEach((kind, i) => placeSheep(kind, centers[i % k], 70));
+  const adults = shuffle(sheep.slice());
+  for (let i = 0; i < (spec.baby || 0) && adults.length; i++) {
+    const mom = adults[i % adults.length];
+    const b = placeSheep('baby', mom, 30);
+    if (b) b.mom = mom;
+  }
+
+  penned = 0; sheepScore = 0; timeLeft = stage.time; endDelay = 0;
+  fx = []; waves = []; items = [];
+  barkCd = 0; itemTimer = 6;
+  eff.bone = eff.hay = eff.whistle = 0;
+  pointer.active = false;
+  fitView();
+}
+
+function placeSheep(kind, c, base) {
+  const r = KIND[kind].r;
+  for (let tries = 0; tries < 250; tries++) {
+    const spread = base + tries;
+    const x = c.x + (Math.random() - .5) * spread * 2, y = c.y + (Math.random() - .5) * spread * 2;
+    if (x < 40 || y < 40 || x > W - 40 || y > H - 40) continue;
+    if (x > pen.x0 - 60 && x < pen.x1 + 60 && y > pen.y0 - 60 && y < pen.y1 + 60) continue;
+    if (Math.hypot(x - dog.x, y - dog.y) < 190) continue;
+    if (obstacles.some(o => Math.hypot(x - o.x, y - o.y) < o.r + r + 10)) continue;
+    if (sheep.some(s => Math.hypot(x - s.x, y - s.y) < s.r + r + 4)) continue;
+    const s = makeSheep(x, y, kind);
+    sheep.push(s);
+    return s;
+  }
+  return null;
+}
+
+function makeSheep(x, y, kind) {
+  const K = KIND[kind];
+  return {
+    kind, K, x, y, vx: 0, vy: 0, r: K.r, penned: false,
+    panic: 0, panicCd: 0, pdx: 0, pdy: 0, scared: 0,
+    wander: Math.random() * 2, wvx: 0, wvy: 0,
+    face: Math.random() < .5 ? -1 : 1, seed: Math.random() * 10, threat: 0, mom: null
+  };
+}
+
+/* ───────── 화면 크기 맞추기 ───────── */
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  cssW = innerWidth; cssH = innerHeight;
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  const nowPortrait = innerHeight > innerWidth * 1.05;
+  if ((state === 'menu') && nowPortrait !== portrait) setupStage(stageIdx, true);
+  else fitView();
+}
+function fitView() {
+  if (!cssW) return;
+  const availH = cssH - HUD_H - 8;
+  const s = Math.min((cssW - 8) / W, availH / H);
+  view.s = s;
+  view.ox = (cssW - W * s) / 2;
+  view.oy = HUD_H + (availH - H * s) / 2;
+  spriteCache.clear();
+  buildBackground();
+}
+
+/* ───────── 배경(풀밭) 미리 그려두기 ───────── */
+let bg = null;
+function buildBackground() {
+  const k = view.s * dpr;
+  bg = document.createElement('canvas');
+  bg.width = Math.max(1, Math.round(W * k)); bg.height = Math.max(1, Math.round(H * k));
+  const g = bg.getContext('2d');
+  g.setTransform(k, 0, 0, k, 0, 0);
+  const rnd = mulberry32(1234 + stageIdx * 97);
+
+  g.fillStyle = '#88c86b'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 40; i++) {
+    g.fillStyle = rnd() < .5 ? 'rgba(255,255,255,.07)' : 'rgba(0,70,0,.07)';
+    g.beginPath();
+    g.ellipse(rnd() * W, rnd() * H, 40 + rnd() * 90, 25 + rnd() * 60, rnd() * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.strokeStyle = 'rgba(45,115,40,.45)'; g.lineWidth = 1.6; g.lineCap = 'round';
+  for (let i = 0; i < W * H / 1400; i++) {
+    const x = rnd() * W, y = rnd() * H;
+    g.beginPath(); g.moveTo(x - 3, y - 5); g.lineTo(x, y); g.lineTo(x + 3, y - 6); g.stroke();
+  }
+  const fl = ['#ffffff', '#ffe066', '#ffb3c6'];
+  for (let i = 0; i < 45; i++) {
+    g.fillStyle = fl[Math.floor(rnd() * 3)];
+    g.beginPath(); g.arc(rnd() * W, rnd() * H, 2.3, 0, Math.PI * 2); g.fill();
+  }
+  // 울타리 바닥(건초)
+  g.fillStyle = '#e4d199';
+  g.fillRect(pen.x0, pen.y0, pen.x1 - pen.x0, pen.y1 - pen.y0);
+  g.strokeStyle = 'rgba(170,130,60,.4)'; g.lineWidth = 1.4;
+  for (let i = 0; i < 70; i++) {
+    const x = pen.x0 + 6 + rnd() * (pen.x1 - pen.x0 - 12), y = pen.y0 + 6 + rnd() * (pen.y1 - pen.y0 - 12);
+    const a = rnd() * Math.PI;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9); g.stroke();
+  }
+  g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
+}
+
+/* ───────── 이모지 그림 캐시 ───────── */
+const spriteCache = new Map();
+function sprite(ch, size, tint) {
+  const key = ch + '|' + size + '|' + (tint || '');
+  let c = spriteCache.get(key);
+  if (c) return c;
+  const k = view.s * dpr;
+  const px = Math.max(4, Math.round(size * 1.4 * k));
+  c = document.createElement('canvas'); c.width = c.height = px;
+  const g = c.getContext('2d');
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `${Math.round(size * k)}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+  g.fillText(ch, px / 2, px / 2 + size * k * 0.06);
+  if (tint) {   // 이모지 모양 그대로 색만 덮기 (검은 양)
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = tint; g.fillRect(0, 0, px, px);
+  }
+  spriteCache.set(key, c);
+  return c;
+}
+function drawSprite(ch, size, x, y, flip, alpha, tint) {
+  const c = sprite(ch, size, tint), w = size * 1.4;
+  ctx.save();
+  ctx.translate(x, y);
+  if (flip) ctx.scale(-1, 1);
+  if (alpha != null) ctx.globalAlpha = alpha;
+  ctx.drawImage(c, -w / 2, -w / 2, w, w);
+  ctx.restore();
+}
+
+/* ───────── 충돌 처리 ───────── */
+function pushOut(b, nx, ny, depth) {
+  b.x += nx * depth; b.y += ny * depth;
+  const vn = b.vx * nx + b.vy * ny;
+  if (vn < 0) { b.vx -= vn * nx; b.vy -= vn * ny; }
+}
+function collideBody(b) {
+  for (const o of obstacles) {
+    const dx = b.x - o.x, dy = b.y - o.y, d = Math.hypot(dx, dy) || .001, m = o.r + b.r;
+    if (d < m) pushOut(b, dx / d, dy / d, m - d);
+  }
+  for (const s of segs) {
+    const abx = s.x2 - s.x1, aby = s.y2 - s.y1;
+    let t = ((b.x - s.x1) * abx + (b.y - s.y1) * aby) / (abx * abx + aby * aby);
+    t = clamp(t, 0, 1);
+    const px = s.x1 + abx * t, py = s.y1 + aby * t;
+    const dx = b.x - px, dy = b.y - py, d = Math.hypot(dx, dy) || .001, m = b.r + 3;
+    if (d < m) pushOut(b, dx / d, dy / d, m - d);
+  }
+  if (b.x < b.r) { b.x = b.r; if (b.vx < 0) b.vx = 0; }
+  if (b.x > W - b.r) { b.x = W - b.r; if (b.vx > 0) b.vx = 0; }
+  if (b.y < b.r) { b.y = b.r; if (b.vy < 0) b.vy = 0; }
+  if (b.y > H - b.r) { b.y = H - b.r; if (b.vy > 0) b.vy = 0; }
+}
+function limitSpeed(b, max) {
+  const sp = Math.hypot(b.vx, b.vy);
+  if (sp > max) { b.vx *= max / sp; b.vy *= max / sp; }
+}
+function inPen(s) {
+  return s.x > pen.x0 + s.r && s.x < pen.x1 - s.r && s.y > pen.y0 + s.r && s.y < pen.y1 - s.r;
+}
+// 입구 바깥 바로 앞 지점 (미끼·아기 양이 향하는 곳)
+function entranceFront() {
+  return { x: entrance.x + entranceDir.x * 25, y: entrance.y + entranceDir.y * 25 };
+}
+
+/* ───────── 강아지 ───────── */
+function updateDog(dt) {
+  let tx = dog.x, ty = dog.y;
+  if (state === 'playing' && pointer.active) { tx = pointer.x; ty = pointer.y; }
+  const dx = tx - dog.x, dy = ty - dog.y, d = Math.hypot(dx, dy);
+  const max = DOG_MAX * (eff.bone > 0 ? 1.5 : 1);
+  let dvx = 0, dvy = 0;
+  if (d > 2) { const sp = Math.min(max, d * (eff.bone > 0 ? 7 : 5)); dvx = dx / d * sp; dvy = dy / d * sp; }
+  const k = Math.min(1, 8 * dt);
+  dog.vx += (dvx - dog.vx) * k; dog.vy += (dvy - dog.vy) * k;
+  dog.x += dog.vx * dt; dog.y += dog.vy * dt;
+  collideBody(dog);
+  if (Math.abs(dog.vx) > 8) dog.face = dog.vx > 0 ? 1 : -1;
+}
+
+function bark() {
+  if (state !== 'playing' || barkCd > 0) return;
+  barkCd = BARK_CD;
+  waves.push({ x: dog.x, y: dog.y, t: 0, life: .4, r: BARK_R, color: '255,236,150' });
+  fx.push({ x: dog.x, y: dog.y - 34, text: '멍!', t: 0, life: .8, color: '#ffe066' });
+  for (const s of sheep) {
+    if (s.penned) continue;
+    const dx = s.x - dog.x, dy = s.y - dog.y, d = Math.hypot(dx, dy) || .01;
+    if (d > BARK_R) continue;
+    const st = 1 - d / BARK_R * .6;
+    const m = s.kind === 'black' ? 1.25 : 1;
+    s.vx += dx / d * BARK_PUSH * st * m;
+    s.vy += dy / d * BARK_PUSH * st * m;
+    s.scared = s.kind === 'black' ? 1.1 : .6;
+  }
+}
+
+/* ───────── 아이템 ───────── */
+function updateItems(dt) {
+  if (!stage.items || state !== 'playing') return;
+  itemTimer -= dt;
+  if (itemTimer <= 0) {
+    itemTimer = 9 + Math.random() * 4;
+    if (items.length < 2) spawnItem();
+  }
+  for (const it of items) {
+    it.t -= dt;
+    if (Math.hypot(it.x - dog.x, it.y - dog.y) < 26) { it.t = -1; pickItem(it.type); }
+  }
+  items = items.filter(it => it.t > 0);
+}
+
+function spawnItem() {
+  const type = ITEM_TYPES[Math.floor(Math.random() * ITEM_TYPES.length)];
+  for (let tries = 0; tries < 100; tries++) {
+    const x = 50 + Math.random() * (W - 100), y = 50 + Math.random() * (H - 100);
+    if (x > pen.x0 - 50 && x < pen.x1 + 50 && y > pen.y0 - 50 && y < pen.y1 + 50) continue;
+    if (Math.hypot(x - dog.x, y - dog.y) < 150) continue;
+    if (obstacles.some(o => Math.hypot(x - o.x, y - o.y) < o.r + 25)) continue;
+    items.push({ type, x, y, t: 14, life: 14, seed: Math.random() * 6 });
+    return;
+  }
+}
+
+function pickItem(type) {
+  const I = ITEMS[type];
+  fx.push({ x: dog.x, y: dog.y - 36, text: I.pop, t: 0, life: 1.1, color: '#fff3b0' });
+  toast(I.msg, 2200);
+  if (type === 'bone') eff.bone = BONE_TIME;
+  else if (type === 'hay') {
+    eff.hay = HAY_TIME;
+    waves.push({ x: haySpot.x, y: haySpot.y, t: 0, life: .6, r: 120, color: '255,220,120' });
+  } else if (type === 'whistle') {
+    eff.whistle = WHISTLE_TIME;
+    waves.push({ x: dog.x, y: dog.y, t: 0, life: .6, r: 260, color: '180,220,255' });
+  } else if (type === 'time') timeLeft += 10;
+}
+
+/* ───────── 양 ───────── */
+function graze(s, dt) {
+  s.wander -= dt;
+  if (s.wander <= 0) {
+    if (Math.random() < .55) { s.wvx = 0; s.wvy = 0; s.wander = 1 + Math.random() * 2.5; }
+    else {
+      const a = Math.random() * Math.PI * 2, sp = 10 + Math.random() * 16;
+      s.wvx = Math.cos(a) * sp; s.wvy = Math.sin(a) * sp; s.wander = .8 + Math.random() * 1.4;
+    }
+  }
+  return [(s.wvx - s.vx) * 1.6, (s.wvy - s.vy) * 1.6];
+}
+
+function startPanic(s, dx, dy, free, spread) {
+  const a = Math.atan2(dy, dx) + (Math.random() - .5) * 2.4;
+  s.pdx = Math.cos(a); s.pdy = Math.sin(a);
+  s.panic = .9 + Math.random() * .6;
+  s.panicCd = s.panic + 1.2;
+  if (!spread) return;
+  for (const o of free) {   // 옆에 있던 양도 놀라서 같이 흩어질 수 있어요
+    if (o === s || !o.K.panic || o.panic > 0 || o.panicCd > 0) continue;
+    const ox = o.x - s.x, oy = o.y - s.y, d = Math.hypot(ox, oy) || .01;
+    if (d < 60 && Math.random() < PANIC_SPREAD) startPanic(o, ox / d, oy / d, free, false);
+  }
+}
+
+function seek(tx, ty, sx, sy, acc) {
+  const dx = tx - sx, dy = ty - sy, d = Math.hypot(dx, dy) || .01;
+  return [dx / d * acc, dy / d * acc, d];
+}
+
+function updateSheep(dt) {
+  const free = sheep.filter(s => !s.penned);
+
+  // 호루라기: 남은 양 전체의 중심
+  let gcx = 0, gcy = 0;
+  if (eff.whistle > 0 && free.length) {
+    free.forEach(s => { gcx += s.x; gcy += s.y; });
+    gcx /= free.length; gcy /= free.length;
+  }
+
+  for (const s of sheep) {
+    if (s.penned) { updatePenned(s, dt); continue; }
+    const K = s.K;
+    let ax = 0, ay = 0;
+
+    // 무리 짓기: 모이기·같은 방향·간격 유지
+    let cx = 0, cy = 0, n = 0, avx = 0, avy = 0, sx = 0, sy = 0;
+    for (const o of free) {
+      if (o === s) continue;
+      const dx = o.x - s.x, dy = o.y - s.y, d2 = dx * dx + dy * dy;
+      if (d2 < NEIGH * NEIGH) {
+        cx += o.x; cy += o.y; avx += o.vx; avy += o.vy; n++;
+        const d = Math.sqrt(d2) || .01, m = s.r + o.r + 6;
+        if (d < m) { const f = (m - d) / m; sx -= dx / d * f; sy -= dy / d * f; }
+      }
+    }
+
+    // 강아지 피하기 + 패닉
+    let threat = 0;
+    if (dog.onField) {
+      const dx = s.x - dog.x, dy = s.y - dog.y, d = Math.hypot(dx, dy) || .01;
+      if (d < FLEE_R) {
+        threat = 1 - d / FLEE_R;
+        const fm = (s.kind === 'black' && s.scared > 0) ? 1 : K.flee;
+        ax += dx / d * FLEE_ACC * threat * fm; ay += dy / d * FLEE_ACC * threat * fm;
+        const approach = dog.vx * (dx / d) + dog.vy * (dy / d);
+        if (K.panic && d < PANIC_R && approach > PANIC_SPEED && s.panicCd <= 0 && state === 'playing') {
+          startPanic(s, dx / d, dy / d, free, true);
+        }
+      }
+    }
+    s.threat = threat;
+
+    if (n > 0) {
+      const coh = COH * (1 + 3 * threat) * (s.kind === 'black' ? .5 : 1);
+      ax += (cx / n - s.x) * coh; ay += (cy / n - s.y) * coh;
+      const al = ALIGN * (.4 + threat);
+      ax += (avx / n - s.vx) * al; ay += (avy / n - s.vy) * al;
+    }
+    ax += sx * SEP; ay += sy * SEP;
+
+    // 아기 양: 엄마 따라가기 (엄마가 우리에 들어가면 입구로)
+    let following = false;
+    if (s.kind === 'baby' && s.mom) {
+      const t = s.mom.penned ? entranceFront() : s.mom;
+      const g = seek(t.x, t.y, s.x, s.y, 1);
+      if (g[2] > 30) {
+        const acc = Math.min(220, (g[2] - 30) * 3);
+        ax += g[0] * acc; ay += g[1] * acc; following = true;
+      }
+    }
+
+    // 호루라기: 한데 뭉치기
+    if (eff.whistle > 0) {
+      const g = seek(gcx, gcy, s.x, s.y, 1);
+      const acc = Math.min(260, g[2] * 2.2);
+      ax += g[0] * acc; ay += g[1] * acc;
+    }
+
+    // 건초 미끼: 근처 양이 입구로
+    if (eff.hay > 0) {
+      const ef = entranceFront();
+      const dE = Math.hypot(s.x - ef.x, s.y - ef.y);
+      if (dE < HAY_R) {
+        const g = seek(ef.x, ef.y, s.x, s.y, s.kind === 'black' ? 110 : 75);
+        ax += g[0]; ay += g[1];
+      }
+    }
+
+    if (s.panic > 0) {
+      s.panic -= dt;
+      ax += s.pdx * PANIC_ACC; ay += s.pdy * PANIC_ACC;
+    } else if (threat === 0 && s.scared <= 0 && eff.whistle <= 0 && !following) {
+      const g = graze(s, dt); ax += g[0]; ay += g[1];
+    }
+    if (s.panicCd > 0) s.panicCd -= dt;
+    if (s.scared > 0) s.scared -= dt;
+
+    // 장애물은 미리 비켜 가기
+    for (const o of obstacles) {
+      const dx = s.x - o.x, dy = s.y - o.y, d = Math.hypot(dx, dy) || .01, m = o.r + s.r + 18;
+      if (d < m) { const f = (m - d) / m; ax += dx / d * f * 300; ay += dy / d * f * 300; }
+    }
+    // 입구 근처에서는 입구 안쪽으로 살짝 끌려 들어가기 (기둥에 걸리지 않게)
+    const ex = s.x - entrance.x, ey = s.y - entrance.y;
+    if (Math.hypot(ex, ey) < 95 && ex * entranceDir.x + ey * entranceDir.y > -(s.r + 8)) {
+      const g = seek(entrance.x - entranceDir.x * 35, entrance.y - entranceDir.y * 35, s.x, s.y, 95);
+      ax += g[0]; ay += g[1];
+    }
+    // 화면 가장자리에서 살짝 밀어내기
+    const E = 30;
+    if (s.x < E) ax += (E - s.x) * 8;
+    if (s.x > W - E) ax -= (s.x - (W - E)) * 8;
+    if (s.y < E) ay += (E - s.y) * 8;
+    if (s.y > H - E) ay -= (s.y - (H - E)) * 8;
+
+    s.vx += ax * dt; s.vy += ay * dt;
+    const excited = threat > 0 || s.panic > 0 || s.scared > 0;
+    const damp = excited ? 1.2 : 2.5;
+    s.vx *= Math.max(0, 1 - damp * dt); s.vy *= Math.max(0, 1 - damp * dt);
+    let max = s.panic > 0 ? 190 : s.scared > 0 ? 150 : 85 + 70 * threat;
+    if (s.kind === 'black' && s.scared <= 0) max = Math.min(max, 55);
+    limitSpeed(s, max * K.speed);
+    s.x += s.vx * dt; s.y += s.vy * dt;
+
+    if (dog.onField) {
+      const dx = s.x - dog.x, dy = s.y - dog.y, d = Math.hypot(dx, dy) || .01, m = s.r + dog.r;
+      if (d < m) pushOut(s, dx / d, dy / d, m - d);
+    }
+    collideBody(s);
+    if (Math.abs(s.vx) > 6) s.face = s.vx > 0 ? 1 : -1;
+
+    if (state === 'playing' && inPen(s)) {
+      s.penned = true; s.panic = 0; s.scared = 0; penned++;
+      sheepScore += K.score;
+      fx.push({ x: s.x, y: s.y - 20, text: '+' + K.score, t: 0, life: 1, color: '#fff' });
+      if (penned === sheep.length) endStage();
+    }
+  }
+}
+
+function updatePenned(s, dt) {
+  let ax = 0, ay = 0;
+  for (const o of sheep) {
+    if (o === s || !o.penned) continue;
+    const dx = o.x - s.x, dy = o.y - s.y, d = Math.hypot(dx, dy) || .01, m = s.r + o.r + 4;
+    if (d < m) { const f = (m - d) / m; ax -= dx / d * f * SEP; ay -= dy / d * f * SEP; }
+  }
+  if (s.kind === 'baby' && s.mom && s.mom.penned) {
+    const g = seek(s.mom.x, s.mom.y, s.x, s.y, 1);
+    if (g[2] > 26) { ax += g[0] * 80; ay += g[1] * 80; }
+  } else {
+    const g = graze(s, dt); ax += g[0]; ay += g[1];
+  }
+  s.vx += ax * dt; s.vy += ay * dt;
+  s.vx *= Math.max(0, 1 - 2.5 * dt); s.vy *= Math.max(0, 1 - 2.5 * dt);
+  limitSpeed(s, 50);
+  s.x += s.vx * dt; s.y += s.vy * dt;
+  s.x = clamp(s.x, pen.x0 + s.r, pen.x1 - s.r);
+  s.y = clamp(s.y, pen.y0 + s.r, pen.y1 - s.r);
+  if (Math.abs(s.vx) > 6) s.face = s.vx > 0 ? 1 : -1;
+}
+
+/* ───────── 게임 진행 ───────── */
+function update(dt) {
+  if (state === 'playing') {
+    timeLeft -= dt;
+    if (timeLeft <= 0) { timeLeft = 0; endStage(); }
+    if (barkCd > 0) barkCd = Math.max(0, barkCd - dt);
+    eff.bone = Math.max(0, eff.bone - dt);
+    eff.hay = Math.max(0, eff.hay - dt);
+    eff.whistle = Math.max(0, eff.whistle - dt);
+  }
+  updateItems(dt);
+  updateDog(dt);
+  updateSheep(dt);
+  for (const f of fx) f.t += dt;
+  fx = fx.filter(f => f.t < f.life);
+  for (const w of waves) w.t += dt;
+  waves = waves.filter(w => w.t < w.life);
+  if (state === 'ending') {
+    endDelay -= dt;
+    if (endDelay <= 0) showResult();
+  }
+  updateHud();
+}
+
+function endStage() {
+  if (state !== 'playing') return;
+  state = 'ending';
+  endDelay = 1.0;
+  pointer.active = false;
+}
+
+function startStage(idx) {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  hideOverlays();
+  setupStage(idx, false);
+  state = 'playing';
+  document.body.classList.add('playing');
+  $('hStage').innerHTML = `${idx + 1}단계<span class="nm"> · ${stage.name}</span>`;
+  lastHud = '';
+  updateHud();
+  toast(`<b>${idx + 1}단계 · ${stage.name}</b> — ${stage.time}초 안에 ${stage.goal}마리!<br>${stage.tip}`, 5500);
+}
+
+function showResult() {
+  state = 'result';
+  document.body.classList.remove('playing');
+  const all = penned === sheep.length;
+  const clear = penned >= stage.goal;
+  let stars = 0;
+  if (clear) { stars = 1; if (all) { stars = 2; if (timeLeft >= stage.time / 2) stars = 3; } }
+  const timeBonus = clear ? Math.ceil(timeLeft) * 10 : 0;
+  const score = sheepScore + timeBonus;
+
+  let newBest = false;
+  if (clear) {
+    if (stars > (save.stars[stageIdx] || 0)) save.stars[stageIdx] = stars;
+    if (score > (save.best[stageIdx] || 0)) { save.best[stageIdx] = score; newBest = true; }
+    persist();
+  }
+
+  $('rTitle').textContent = clear ? '클리어! 🎉' : '아쉬워요 😢';
+  $('rStars').innerHTML = [0, 1, 2].map(i => `<span class="${i < stars ? 'on' : 'off'}">★</span>`).join('');
+  $('rScore').innerHTML = clear
+    ? `넣은 양 ${penned} / ${sheep.length} (목표 ${stage.goal})<br>` +
+      `양 점수 ${sheepScore} + 남은 시간 보너스 ${timeBonus}<br>` +
+      `<b>${score}점</b>${newBest ? ' 🏆 최고 기록!' : ` (최고 ${save.best[stageIdx] || 0})`}`
+    : `넣은 양 ${penned} / ${sheep.length}<br>목표까지 <b>${stage.goal - penned}마리</b> 남았어요`;
+
+  const btns = $('rButtons');
+  btns.innerHTML = '';
+  const add = (label, cls, fn) => {
+    const b = document.createElement('button');
+    b.className = 'btn' + (cls ? ' ' + cls : ''); b.textContent = label; b.onclick = fn; btns.appendChild(b);
+  };
+  if (clear && stageIdx + 1 < STAGES.length) add('다음 스테이지 ▶', '', () => startStage(stageIdx + 1));
+  add('다시하기', clear ? 'gray' : '', () => startStage(stageIdx));
+  add('메뉴로', 'gray', goMenu);
+  $('result').classList.add('show');
+}
+
+function goMenu() {
+  hideOverlays();
+  document.body.classList.remove('playing');
+  state = 'menu';
+  setupStage(0, true);
+  buildMenu();
+  $('menu').classList.add('show');
+}
+
+function pauseGame() {
+  if (state !== 'playing') return;
+  state = 'paused';
+  pointer.active = false;
+  $('pause').classList.add('show');
+}
+function resumeGame() {
+  if (state !== 'paused') return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  $('pause').classList.remove('show');
+  state = 'playing';
+  last = performance.now();
+}
+
+function hideOverlays() {
+  document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show'));
+}
+
+function buildMenu() {
+  const box = $('stageList');
+  box.innerHTML = '';
+  for (let i = 0; i < TOTAL_PLANNED_STAGES; i++) {
+    const b = document.createElement('button');
+    b.className = 'stageBtn';
+    if (i < STAGES.length) {
+      const unlocked = i === 0 || (save.stars[i - 1] || 0) > 0;
+      const st = save.stars[i] || 0;
+      b.innerHTML = `${i + 1}<small>${unlocked ? '★'.repeat(st) + '☆'.repeat(3 - st) : '🔒'}</small>`;
+      b.disabled = !unlocked;
+      b.onclick = () => startStage(i);
+    } else {
+      b.innerHTML = `${i + 1}<small>준비 중</small>`;
+      b.disabled = true;
+    }
+    box.appendChild(b);
+  }
+}
+
+/* ───────── 화면 정보 ───────── */
+let lastHud = '', lastCd = -1;
+function updateHud() {
+  if (state === 'menu') return;
+  const cd = Math.round(barkCd / BARK_CD * 40) / 40;
+  if (cd !== lastCd) { lastCd = cd; $('barkBtn').style.setProperty('--cd', cd); }
+
+  const t = Math.ceil(timeLeft);
+  const e = [eff.bone, eff.hay, eff.whistle].map(v => Math.ceil(v));
+  const key = t + '|' + penned + '|' + e.join(',');
+  if (key === lastHud) return;
+  lastHud = key;
+  $('hTime').textContent = '⏱ ' + t;
+  $('hTime').classList.toggle('warn', t <= 10);
+  $('hSheep').textContent = `🐑 ${penned} / ${sheep.length} · 목표 ${stage.goal}`;
+  const parts = [];
+  if (e[0]) parts.push(`🦴 빨라짐 ${e[0]}`);
+  if (e[1]) parts.push(`🌾 미끼 ${e[1]}`);
+  if (e[2]) parts.push(`📯 모여라 ${e[2]}`);
+  $('fxBar').innerHTML = parts.map(p => `<div class="pill">${p}</div>`).join('');
+}
+
+let toastTimer = null;
+function toast(html, ms) {
+  const el = $('toast');
+  el.innerHTML = html;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+/* ───────── 그리기 ───────── */
+function render(now) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#5a9a45';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const k = view.s * dpr;
+  ctx.setTransform(k, 0, 0, k, view.ox * dpr, view.oy * dpr);
+  ctx.drawImage(bg, 0, 0, W, H);
+
+  drawEntrance(now);
+
+  // 건초 미끼
+  if (eff.hay > 0) {
+    const p = (now / 500) % 1;
+    ctx.strokeStyle = `rgba(255,225,130,${.7 * (1 - p)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(haySpot.x, haySpot.y, 18 + p * 40, 0, Math.PI * 2); ctx.stroke();
+    drawSprite('🌾', 30, haySpot.x, haySpot.y - Math.abs(Math.sin(now / 200)) * 3, false, eff.hay < 1.5 ? .5 + .5 * Math.sin(now / 60) : null);
+  }
+
+  // 그림자
+  ctx.fillStyle = 'rgba(0,0,0,.18)';
+  for (const o of obstacles) ellipse(o.x, o.y + o.r * .55, o.r * .9, o.r * .35);
+  for (const s of sheep) ellipse(s.x, s.y + s.r * .8, s.r * .85, s.r * .32);
+  if (dog.onField) ellipse(dog.x, dog.y + 13, 13, 5);
+
+  // 아이템
+  for (const it of items) {
+    const blink = it.t < 3 && Math.sin(now / 70) < 0;
+    if (blink) continue;
+    const b = Math.sin(now / 250 + it.seed) * 3;
+    ctx.fillStyle = 'rgba(255,255,200,.45)';
+    ellipse(it.x, it.y + 2, 20, 20);
+    drawSprite(ITEMS[it.type].e, 26, it.x, it.y - 3 + b);
+  }
+
+  // 양이 강아지를 의식하는 범위
+  if (dog.onField && (state === 'playing' || state === 'paused')) {
+    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 2; ctx.setLineDash([6, 9]);
+    ctx.beginPath(); ctx.arc(dog.x, dog.y, FLEE_R, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    if (eff.bone > 0) {
+      ctx.fillStyle = 'rgba(255,220,90,.28)';
+      ellipse(dog.x, dog.y + 4, 26, 18);
+    }
+  }
+
+  // 짖기·호루라기 퍼지는 원
+  for (const w of waves) {
+    const p = w.t / w.life;
+    ctx.strokeStyle = `rgba(${w.color},${(1 - p) * .9})`; ctx.lineWidth = 5 * (1 - p) + 1;
+    ctx.beginPath(); ctx.arc(w.x, w.y, 20 + (w.r - 20) * p, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  drawFence();
+
+  // 아래쪽에 있는 것부터 그리기(겹침 순서)
+  const list = [];
+  for (const o of obstacles) {
+    list.push({ y: o.y + o.r * .4, f: () => o.t === 'tree'
+      ? drawSprite('🌳', o.r * 2.6, o.x, o.y - o.r * .55)
+      : drawSprite('🪨', o.r * 2.2, o.x, o.y - o.r * .1) });
+  }
+  for (const s of sheep) {
+    list.push({ y: s.y, f: () => {
+      const moving = Math.hypot(s.vx, s.vy) > 12;
+      const bob = moving ? -Math.abs(Math.sin(now / (s.kind === 'baby' ? 70 : 90) + s.seed)) * 2.5 : 0;
+      drawSprite('🐑', s.K.size, s.x, s.y - 2 + bob, s.face > 0, null, s.K.tint);
+      if (s.panic > 0) drawSprite('❗', 14, s.x + 8, s.y - s.r - 10);
+      else if (s.kind === 'black' && s.threat > .3 && s.scared <= 0) drawSprite('💢', 12, s.x + 9, s.y - s.r - 8);
+    } });
+  }
+  if (dog.onField) {
+    list.push({ y: dog.y, f: () => {
+      const sp = Math.hypot(dog.vx, dog.vy);
+      const bob = sp > 20 ? -Math.abs(Math.sin(now / 70)) * 3 : 0;
+      if (sp > PANIC_SPEED) {
+        drawSprite('💨', 20, dog.x - dog.vx / sp * 24, dog.y - dog.vy / sp * 24 + 4, dog.vx < 0, .85);
+      }
+      drawSprite('🐕', 38, dog.x, dog.y - 4 + bob, dog.face > 0);
+    } });
+  }
+  list.sort((a, b) => a.y - b.y).forEach(d => d.f());
+
+  // +100 같은 떠오르는 글자
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = 'bold 18px system-ui, sans-serif'; ctx.lineWidth = 4;
+  for (const f of fx) {
+    const a = 1 - f.t / f.life, y = f.y - f.t * 30;
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = 'rgba(40,80,30,.9)'; ctx.strokeText(f.text, f.x, y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function ellipse(x, y, rx, ry) {
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawFence() {
+  ctx.lineCap = 'round';
+  for (const s of segs) {
+    ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+    ctx.strokeStyle = '#b07a43'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+  }
+  for (const s of segs) {
+    const len = Math.hypot(s.x2 - s.x1, s.y2 - s.y1), n = Math.max(1, Math.round(len / 30));
+    for (let i = 0; i <= n; i++) {
+      const x = s.x1 + (s.x2 - s.x1) * i / n, y = s.y1 + (s.y2 - s.y1) * i / n;
+      ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#c99355'; ctx.beginPath(); ctx.arc(x - 1, y - 1, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawEntrance(now) {
+  // 입구 앞 화살표(안쪽을 가리킴)
+  const ix = -entranceDir.x, iy = -entranceDir.y;   // 안쪽 방향
+  const px = -iy, py = ix;                          // 옆 방향
+  ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 0; i < 3; i++) {
+    const phase = ((now / 600) - i * .33) % 1;
+    const a = .15 + .45 * (1 - Math.abs(phase - .5) * 2);
+    const cx = entrance.x + entranceDir.x * (34 + i * 22), cy = entrance.y + entranceDir.y * (34 + i * 22);
+    ctx.strokeStyle = `rgba(255,255,255,${a})`;
+    ctx.beginPath();
+    ctx.moveTo(cx - ix * 6 + px * 11, cy - iy * 6 + py * 11);
+    ctx.lineTo(cx + ix * 6, cy + iy * 6);
+    ctx.lineTo(cx - ix * 6 - px * 11, cy - iy * 6 - py * 11);
+    ctx.stroke();
+  }
+}
+
+/* ───────── 입력 ───────── */
+function setPointer(e) {
+  pointer.x = (e.clientX - view.ox) / view.s;
+  pointer.y = (e.clientY - view.oy) / view.s;
+}
+let lastTap = { t: 0, x: 0, y: 0 };
+cv.addEventListener('pointerdown', e => {
+  setPointer(e); pointer.active = true;
+  if (e.pointerType === 'mouse') { if (e.button === 0) bark(); return; }
+  // 터치: 두 번 탭하면 짖기
+  const now = performance.now();
+  if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 60) {
+    bark(); lastTap.t = 0;
+  } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') { setPointer(e); pointer.active = true; }
+  else if (pointer.active) setPointer(e);
+});
+window.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') pointer.active = false; });
+window.addEventListener('pointercancel', () => { pointer.active = false; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    if (state === 'playing') { e.preventDefault(); bark(); }
+  } else if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+    if (state === 'playing') pauseGame(); else if (state === 'paused') resumeGame();
+  }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+window.addEventListener('resize', resize);
+
+$('barkBtn').addEventListener('pointerdown', e => { e.preventDefault(); bark(); });
+$('pauseBtn').onclick = pauseGame;
+$('resumeBtn').onclick = resumeGame;
+$('restartBtn').onclick = () => startStage(stageIdx);
+$('toMenuBtn').onclick = goMenu;
+
+/* ───────── 시작 ───────── */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.033, (now - last) / 1000);
+  last = now;
+  if (state !== 'paused') update(dt);
+  render(now);
+  requestAnimationFrame(frame);
+}
+
+cssW = innerWidth; cssH = innerHeight;
+dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+setupStage(0, true);
+buildMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
